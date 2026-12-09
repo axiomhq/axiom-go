@@ -101,6 +101,7 @@ type Client struct {
 	Users         *UsersService
 	Monitors      *MonitorsService
 	Notifiers     *NotifiersService
+	SLOs          *SLOsService
 	Annotations   *AnnotationsService
 	Tokens        *TokensService
 	VirtualFields *VirtualFieldsService
@@ -143,6 +144,7 @@ func NewClient(options ...Option) (*Client, error) {
 	client.Users = &UsersService{client: client, basePath: "/v2/users"}
 	client.Monitors = &MonitorsService{client: client, basePath: "/v2/monitors"}
 	client.Notifiers = &NotifiersService{client: client, basePath: "/v2/notifiers"}
+	client.SLOs = &SLOsService{client: client, basePath: "/v2/slos"}
 	client.Annotations = &AnnotationsService{client: client, basePath: "/v2/annotations"}
 	client.Tokens = &TokensService{client: client, basePath: "/v2/tokens"}
 	client.VirtualFields = &VirtualFieldsService{client: client, basePath: "/v2/vfields"}
