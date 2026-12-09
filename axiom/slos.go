@@ -118,6 +118,43 @@ type SLOAlert struct {
 	IntervalMinutes int64 `json:"intervalMinutes"`
 	// NotifierIDs are the notifiers of the alert's monitor.
 	NotifierIDs []string `json:"notifierIds"`
+
+	// The remaining fields are the optional settings of the alert's monitor.
+	// A nil field is the default on create and keeps the current value on
+	// update. Reading an SLO leaves Name, Description and Disabled nil while
+	// the SLO generates them.
+
+	// Name of the monitor. Generated from the SLO name and the alert when
+	// nil.
+	Name *string `json:"name,omitempty"`
+	// Description of the monitor. Generated when nil.
+	Description *string `json:"description,omitempty"`
+	// Disabled pauses the alert. An alert of a disabled SLO is paused
+	// whatever this says.
+	Disabled *bool `json:"disabled,omitempty"`
+	// AlertOnNoData fires the alert when the SLO recorded no data in the
+	// checked time.
+	AlertOnNoData *bool `json:"alertOnNoData,omitempty"`
+	// Resolvable lets a person resolve the alert by hand.
+	Resolvable *bool `json:"resolvable,omitempty"`
+	// NotifyEveryRun notifies on every run while the condition holds, instead
+	// of only when the state changes.
+	NotifyEveryRun *bool `json:"notifyEveryRun,omitempty"`
+	// SkipResolved skips the notification that the alert resolved.
+	SkipResolved *bool `json:"skipResolved,omitempty"`
+	// CreateAnnotations creates annotations when the alert fires and
+	// resolves.
+	CreateAnnotations *bool `json:"createAnnotations,omitempty"`
+	// TriggerFromNRuns is the number of latest runs the alert looks at to
+	// decide to fire, at least 1. It defaults to 1.
+	TriggerFromNRuns *int64 `json:"triggerFromNRuns,omitempty"`
+	// TriggerAfterNPositiveResults is the number of those runs in which the
+	// condition must hold for the alert to fire, at least 1 and at most
+	// TriggerFromNRuns. It defaults to 1.
+	TriggerAfterNPositiveResults *int64 `json:"triggerAfterNPositiveResults,omitempty"`
+	// SecondDelay is the seconds to wait after the end of the interval before
+	// the alert runs, to allow for ingestion delay.
+	SecondDelay *int64 `json:"secondDelay,omitempty"`
 }
 
 // SLORuleVersion is a recording rule that recorded the SLI of an SLO.

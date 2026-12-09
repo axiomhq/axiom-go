@@ -21,7 +21,7 @@ func TestSLOsService_List(t *testing.T) {
 		w.Header().Set("Content-Type", mediaTypeJSON)
 		_, err := fmt.Fprint(w, `[{"id":"slo1","name":"Checkout","intervalMinutes":5,"target":99.9,"windowDays":30,
 			"sli":{"kind":"event","queries":[{"name":"sli","query":"q"}]},
-			"alerts":[{"id":"mon1","type":"burn_rate","burnRate":10,"windowMinutes":60,"intervalMinutes":5,"notifierIds":["n1"]}],
+			"alerts":[{"id":"mon1","type":"burn_rate","burnRate":10,"windowMinutes":60,"intervalMinutes":5,"notifierIds":["n1"],"name":"Custom","alertOnNoData":true,"triggerFromNRuns":3,"triggerAfterNPositiveResults":2,"secondDelay":15}],
 			"labelIds":["l1"],"datasets":["logs"],"ruleVersions":[{"from":"2026-01-01T00:00:00Z","ruleId":"r1"}]}]`)
 		assert.NoError(t, err)
 	}
@@ -33,7 +33,11 @@ func TestSLOsService_List(t *testing.T) {
 	require.Len(t, res, 1)
 	assert.Equal(t, "slo1", res[0].ID)
 	assert.Equal(t, SLIKindEvent, res[0].SLI.Kind)
-	assert.Equal(t, []SLOAlert{{ID: "mon1", Type: SLOAlertBurnRate, BurnRate: 10, WindowMinutes: 60, IntervalMinutes: 5, NotifierIDs: []string{"n1"}}}, res[0].Alerts)
+	name, yes, three, two, delay := "Custom", true, int64(3), int64(2), int64(15)
+	assert.Equal(t, []SLOAlert{{
+		ID: "mon1", Type: SLOAlertBurnRate, BurnRate: 10, WindowMinutes: 60, IntervalMinutes: 5, NotifierIDs: []string{"n1"},
+		Name: &name, AlertOnNoData: &yes, TriggerFromNRuns: &three, TriggerAfterNPositiveResults: &two, SecondDelay: &delay,
+	}}, res[0].Alerts)
 	assert.Equal(t, []string{"logs"}, res[0].Datasets)
 	require.Len(t, res[0].RuleVersions, 1)
 	assert.Equal(t, "r1", res[0].RuleVersions[0].RuleID)
@@ -69,7 +73,7 @@ func TestSLOsService_CreateUpdateDelete(t *testing.T) {
 		BackfillDays:    &backfill,
 		LabelIDs:        []string{},
 		SLI:             SLI{Queries: []SLIQuery{{Name: "sli", Query: "q"}}},
-		Alerts:          []SLOAlert{{Type: SLOAlertNewGroup, IntervalMinutes: 5}},
+		Alerts:          []SLOAlert{{Type: SLOAlertNewGroup, IntervalMinutes: 5, NotifyEveryRun: new(true)}},
 	}
 	check := func(method string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
@@ -81,6 +85,10 @@ func TestSLOsService_CreateUpdateDelete(t *testing.T) {
 			assert.Equal(t, "Checkout", body["name"])
 			assert.EqualValues(t, 7, body["backfillDays"])
 			assert.Equal(t, []any{}, body["labelIds"])
+			alert := body["alerts"].([]any)[0].(map[string]any)
+			assert.Equal(t, true, alert["notifyEveryRun"])
+			assert.NotContains(t, alert, "name")
+			assert.NotContains(t, alert, "disabled")
 			assert.NotContains(t, body, "id")
 			assert.NotContains(t, body, "createdAt")
 
