@@ -120,6 +120,14 @@ type SLOAlert struct {
 	NotifierIDs []string `json:"notifierIds"`
 }
 
+// SLORuleVersion is a recording rule that recorded the SLI of an SLO.
+type SLORuleVersion struct {
+	// From is when the rule started to record.
+	From time.Time `json:"from"`
+	// RuleID is the ID of the recording rule.
+	RuleID string `json:"ruleId"`
+}
+
 // SLO is a service level objective.
 type SLO struct {
 	// Name of the SLO.
@@ -169,6 +177,9 @@ type SLO struct {
 	LastError string `json:"lastError,omitempty"`
 	// RuleID is the recording rule that records the SLI. Read-only.
 	RuleID string `json:"ruleId,omitempty"`
+	// RuleVersions are the rules that recorded the SLI, oldest first.
+	// Read-only.
+	RuleVersions []SLORuleVersion `json:"ruleVersions,omitempty"`
 	// SlosDataset is the dataset the SLI rows are recorded into. Read-only.
 	SlosDataset string `json:"slosDataset,omitempty"`
 }

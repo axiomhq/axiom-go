@@ -22,7 +22,7 @@ func TestSLOsService_List(t *testing.T) {
 		_, err := fmt.Fprint(w, `[{"id":"slo1","name":"Checkout","intervalMinutes":5,"target":99.9,"windowDays":30,
 			"sli":{"kind":"event","queries":[{"name":"sli","query":"q"}]},
 			"alerts":[{"id":"mon1","type":"burn_rate","burnRate":10,"windowMinutes":60,"intervalMinutes":5,"notifierIds":["n1"]}],
-			"labelIds":["l1"],"datasets":["logs"]}]`)
+			"labelIds":["l1"],"datasets":["logs"],"ruleVersions":[{"from":"2026-01-01T00:00:00Z","ruleId":"r1"}]}]`)
 		assert.NoError(t, err)
 	}
 	client := setup(t, "GET /v2/slos", hf)
@@ -35,6 +35,8 @@ func TestSLOsService_List(t *testing.T) {
 	assert.Equal(t, SLIKindEvent, res[0].SLI.Kind)
 	assert.Equal(t, []SLOAlert{{ID: "mon1", Type: SLOAlertBurnRate, BurnRate: 10, WindowMinutes: 60, IntervalMinutes: 5, NotifierIDs: []string{"n1"}}}, res[0].Alerts)
 	assert.Equal(t, []string{"logs"}, res[0].Datasets)
+	require.Len(t, res[0].RuleVersions, 1)
+	assert.Equal(t, "r1", res[0].RuleVersions[0].RuleID)
 }
 
 func TestSLOsService_Get(t *testing.T) {
