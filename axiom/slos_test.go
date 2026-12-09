@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,7 +22,7 @@ func TestSLOsService_List(t *testing.T) {
 		w.Header().Set("Content-Type", mediaTypeJSON)
 		_, err := fmt.Fprint(w, `[{"id":"slo1","name":"Checkout","intervalMinutes":5,"target":99.9,"windowDays":30,
 			"sli":{"kind":"event","queries":[{"name":"sli","query":"q"}]},
-			"alerts":[{"id":"mon1","type":"burn_rate","burnRate":10,"windowMinutes":60,"intervalMinutes":5,"notifierIds":["n1"],"name":"Custom","alertOnNoData":true,"triggerFromNRuns":3,"triggerAfterNPositiveResults":2,"secondDelay":15}],
+			"alerts":[{"id":"mon1","type":"burn_rate","burnRate":10,"windowMinutes":60,"intervalMinutes":5,"notifierIds":["n1"],"name":"Custom","alertOnNoData":true,"triggerFromNRuns":3,"triggerAfterNPositiveResults":2,"secondDelay":15,"includeChart":true,"messageTitleTemplate":"T","metadata":{"team":"a"},"labelIds":["l9"],"disabledUntil":"2030-01-01T00:00:00Z"}],
 			"labelIds":["l1"],"datasets":["logs"],"ruleVersions":[{"from":"2026-01-01T00:00:00Z","ruleId":"r1"}]}]`)
 		assert.NoError(t, err)
 	}
@@ -33,10 +34,12 @@ func TestSLOsService_List(t *testing.T) {
 	require.Len(t, res, 1)
 	assert.Equal(t, "slo1", res[0].ID)
 	assert.Equal(t, SLIKindEvent, res[0].SLI.Kind)
-	name, yes, three, two, delay := "Custom", true, int64(3), int64(2), int64(15)
+	name, title, yes, three, two, delay := "Custom", "T", true, int64(3), int64(2), int64(15)
+	until := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
 	assert.Equal(t, []SLOAlert{{
 		ID: "mon1", Type: SLOAlertBurnRate, BurnRate: 10, WindowMinutes: 60, IntervalMinutes: 5, NotifierIDs: []string{"n1"},
 		Name: &name, AlertOnNoData: &yes, TriggerFromNRuns: &three, TriggerAfterNPositiveResults: &two, SecondDelay: &delay,
+		IncludeChart: &yes, MessageTitleTemplate: &title, Metadata: map[string]string{"team": "a"}, LabelIDs: []string{"l9"}, DisabledUntil: &until,
 	}}, res[0].Alerts)
 	assert.Equal(t, []string{"logs"}, res[0].Datasets)
 	require.Len(t, res[0].RuleVersions, 1)

@@ -155,6 +155,23 @@ type SLOAlert struct {
 	// SecondDelay is the seconds to wait after the end of the interval before
 	// the alert runs, to allow for ingestion delay.
 	SecondDelay *int64 `json:"secondDelay,omitempty"`
+	// IncludeChart attaches a query chart to notifications.
+	IncludeChart *bool `json:"includeChart,omitempty"`
+	// MessageTitleTemplate is a Go template that replaces the title of
+	// notifications. An empty value keeps the default title.
+	MessageTitleTemplate *string `json:"messageTitleTemplate,omitempty"`
+	// MessageBodyTemplate is a Go template, in Markdown, that replaces the
+	// body of notifications. An empty value keeps the default body.
+	MessageBodyTemplate *string `json:"messageBodyTemplate,omitempty"`
+	// Metadata is static key-value pairs that notifications carry, up to 20.
+	// A nil map is unset and an empty, non-nil map removes the pairs.
+	Metadata map[string]string `json:"metadata"`
+	// DisabledUntil snoozes the alert until then. It is not returned once it
+	// has passed.
+	DisabledUntil *time.Time `json:"disabledUntil,omitempty"`
+	// LabelIDs are the labels of the alert's monitor. A nil slice is unset
+	// and an empty, non-nil slice removes the labels.
+	LabelIDs []string `json:"labelIds"`
 }
 
 // SLORuleVersion is a recording rule that recorded the SLI of an SLO.
