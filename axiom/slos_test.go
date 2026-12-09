@@ -42,7 +42,7 @@ func TestSLOsService_Get(t *testing.T) {
 		assert.Equal(t, http.MethodGet, r.Method)
 		w.Header().Set("Content-Type", mediaTypeJSON)
 		_, err := fmt.Fprint(w, `{"id":"slo1","name":"Latency","intervalMinutes":1,
-			"sli":{"kind":"time","condition":{"operator":"<","threshold":800},"queries":[{"name":"sli","apl":"q","queryType":"apl"}]},
+			"sli":{"kind":"time","condition":{"operator":"<","threshold":800},"queries":[{"name":"sli","query":"q","queryType":"apl"}]},
 			"createdAt":"2026-01-01T00:00:00Z"}`)
 		assert.NoError(t, err)
 	}
@@ -53,7 +53,7 @@ func TestSLOsService_Get(t *testing.T) {
 
 	assert.Equal(t, SLIKindTime, res.SLI.Kind)
 	assert.Equal(t, &SLICondition{Operator: SLIOperatorLess, Threshold: 800}, res.SLI.Condition)
-	assert.Equal(t, []SLIQuery{{Name: "sli", APL: "q", QueryType: SLIQueryTypeAPL}}, res.SLI.Queries)
+	assert.Equal(t, []SLIQuery{{Name: "sli", Query: "q", QueryType: SLIQueryTypeAPL}}, res.SLI.Queries)
 	assert.Equal(t, 2026, res.CreatedAt.Year())
 }
 

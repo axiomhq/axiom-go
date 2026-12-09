@@ -73,8 +73,6 @@ type SLIQuery struct {
 	Name string `json:"name"`
 	// Query is the APL or MPL query text.
 	Query string `json:"query,omitempty"`
-	// APL holds the same text as Query. It is read when Query is empty.
-	APL string `json:"apl,omitempty"`
 	// QueryType is the language of the query. It is detected from the query
 	// text when empty.
 	QueryType SLIQueryType `json:"queryType,omitempty"`
