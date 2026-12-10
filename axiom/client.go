@@ -97,6 +97,7 @@ type Client struct {
 	Datasets      *DatasetsService
 	Metrics       *MetricsService
 	Dashboards    *DashboardsService
+	Correlations  *CorrelationsService
 	Organizations *OrganizationsService
 	Users         *UsersService
 	Monitors      *MonitorsService
@@ -139,6 +140,7 @@ func NewClient(options ...Option) (*Client, error) {
 	client.Datasets = &DatasetsService{client: client, basePath: "/v2/datasets"}
 	client.Metrics = &MetricsService{client: client, basePath: "/v1/query"}
 	client.Dashboards = &DashboardsService{client: client, basePath: "/v2/dashboards"}
+	client.Correlations = &CorrelationsService{client: client, basePath: "/v2/correlations"}
 	client.Organizations = &OrganizationsService{client: client, basePath: "/v2/orgs"}
 	client.Users = &UsersService{client: client, basePath: "/v2/users"}
 	client.Monitors = &MonitorsService{client: client, basePath: "/v2/monitors"}
