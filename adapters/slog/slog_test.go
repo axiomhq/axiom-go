@@ -246,6 +246,15 @@ func TestHandler_GroupScopes(t *testing.T) {
 			},
 		},
 		{
+			name: "inline groups with empty key",
+			emit: func(logger *slog.Logger) {
+				logger.With(slog.Group("", slog.Int("a", 1))).
+					Info("handler attrs", slog.Group("", slog.Int("b", 2), slog.Group("", slog.Int("c", 3))), "d", 4)
+				logger.WithGroup("request").With(slog.Group("", slog.Int("id", 1))).
+					Info("in group", slog.Group("", slog.Int("status", 200)))
+			},
+		},
+		{
 			name: "parent and sibling groups",
 			emit: func(logger *slog.Logger) {
 				base := logger.With("service", "api").With("region", "east").With("release", "v1")
