@@ -1391,3 +1391,48 @@ func parseTimeOrPanic(value string) time.Time {
 	}
 	return t
 }
+
+func TestDatasetsService_IngestChannel_RetryKeepsMaximumBatchSize(t *testing.T) {
+	const batchLimit = 10_000
+	eventCh := make(chan Event, batchLimit)
+	for i := range batchLimit {
+		eventCh <- Event{"index": i}
+	}
+
+	var attempts atomic.Int32
+	requestSizes := make(chan int, 5)
+	hf := func(w http.ResponseWriter, r *http.Request) {
+		attempt := attempts.Add(1)
+		reader, err := zstd.NewReader(r.Body)
+		require.NoError(t, err)
+		defer reader.Close()
+		events := assertValidJSON(t, reader)
+		requestSizes <- len(events)
+		if attempt == 1 {
+			// Once the first request has drained the channel, another event
+			// arrives before the temporary failure is returned.
+			eventCh <- Event{"index": batchLimit}
+			close(eventCh)
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		if len(events) > batchLimit {
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			return
+		}
+		w.Header().Set("Content-Type", mediaTypeJSON)
+		_, _ = fmt.Fprintf(w, `{"ingested":%d,"failed":0,"failures":[]}`, len(events))
+	}
+
+	client := setup(t, "POST /v1/datasets/test/ingest", hf)
+	// Exercise the channel retry logic, not Client.Do's per-request retries.
+	client.noRetry = true
+	status, err := client.Datasets.IngestChannel(t.Context(), "test", eventCh)
+	var sizes []int
+	for len(requestSizes) > 0 {
+		sizes = append(sizes, <-requestSizes)
+	}
+	require.NoError(t, err, "request batch sizes: %v", sizes)
+	assert.EqualValues(t, batchLimit+1, status.Ingested)
+	assert.Equal(t, []int{batchLimit, batchLimit, 1}, sizes)
+}

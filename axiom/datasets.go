@@ -695,10 +695,16 @@ func (s *DatasetsService) IngestChannel(ctx context.Context, id string, events <
 	}
 
 	for {
+		nextEvents := events
+		if len(batch) >= batchSize {
+			// A failed flush retains the full batch. Retry it on the ticker
+			// before reading more events so a retry cannot outgrow the limit.
+			nextEvents = nil
+		}
 		select {
 		case <-ctx.Done():
 			return &ingestStatus, spanError(span, context.Cause(ctx))
-		case event, ok := <-events:
+		case event, ok := <-nextEvents:
 			if !ok {
 				// Preserve the normal flush budget when draining a closed channel.
 				for {
@@ -725,7 +731,7 @@ func (s *DatasetsService) IngestChannel(ctx context.Context, id string, events <
 					if consecutiveErrors >= maxConsecutiveErrors {
 						return &ingestStatus, spanError(span, err)
 					}
-					// Batch is preserved; flush retried on next event or tick.
+					// Keep the full batch for the next tick.
 				} else {
 					consecutiveErrors = 0
 				}
