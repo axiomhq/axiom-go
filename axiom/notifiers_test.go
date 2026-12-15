@@ -214,6 +214,14 @@ func TestNotifiersService_Create_CustomWebhook(t *testing.T) {
 		assert.Equal(t, http.MethodPost, r.Method)
 		assert.Equal(t, mediaTypeJSON, r.Header.Get("Content-Type"))
 
+		var body struct {
+			Properties struct {
+				CustomWebhook map[string]json.RawMessage `json:"customWebhook"`
+			} `json:"properties"`
+		}
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		assert.JSONEq(t, `{"X-Api-Key": "secret"}`, string(body.Properties.CustomWebhook["secretHeaders"]))
+
 		w.Header().Set("Content-Type", mediaTypeJSON)
 		_, err := fmt.Fprint(w, `{
 			"id": "test",
@@ -244,7 +252,7 @@ func TestNotifiersService_Create_CustomWebhook(t *testing.T) {
 					"Authorization": "Bearer token",
 				},
 				SecretHeaders: map[string]string{
-					"X-Api-Key": "encrypted:abc",
+					"X-Api-Key": "secret",
 				},
 				Body: "{\"key\":\"value\"}",
 			},

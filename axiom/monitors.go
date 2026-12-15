@@ -510,7 +510,9 @@ func (s *MonitorsService) Update(ctx context.Context, id string, req MonitorUpda
 // History lists the history of the monitor identified by the given id between
 // start and end. Kinds selects what to list and defaults to
 // [MonitorHistoryKindNotification]. Runs, and items of both kinds together,
-// are sorted from newest to oldest.
+// are sorted from newest to oldest. The server returns at most the newest
+// 1,000 run items in the time range; a grouped monitor has one item per group
+// per run.
 func (s *MonitorsService) History(ctx context.Context, id string, start, end time.Time, kinds ...MonitorHistoryKind) ([]*MonitorHistoryItem, error) {
 	ctx, span := s.client.trace(ctx, "Monitors.History", trace.WithAttributes(
 		attribute.String("axiom.monitor_id", id),
