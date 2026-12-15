@@ -319,7 +319,13 @@ func TestMonitorsService_Update(t *testing.T) {
 		NotifyEveryRun:               true,
 		SkipResolved:                 false,
 		IncludeChart:                 true,
+		CreateAnnotations:            true,
+		MessageTemplate:              &MonitorMessageTemplate{Title: "{{.Name}}", Body: "**{{.Value}}**"},
 		Metadata:                     map[string]string{"team": "atlas"},
+		LabelIDs:                     []string{"lbl1"},
+		LabelNames:                   []string{"prod"},
+		SLOID:                        "slo1",
+		CreatedByAgent:               true,
 		TriggerFromNRuns:             5,
 		TriggerAfterNPositiveResults: 3,
 		Type:                         MonitorTypeThreshold,
@@ -330,13 +336,13 @@ func TestMonitorsService_Update(t *testing.T) {
 		assert.Equal(t, http.MethodPut, r.Method)
 		assert.Equal(t, mediaTypeJSON, r.Header.Get("Content-Type"))
 
-		var body struct {
-			Thresholds json.RawMessage `json:"thresholds"`
-			Metadata   json.RawMessage `json:"metadata"`
-		}
+		var body map[string]json.RawMessage
 		assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
-		assert.JSONEq(t, `[{"name": "Page on-call", "severity": "critical", "value": 90, "recovery": 85}]`, string(body.Thresholds))
-		assert.JSONEq(t, `{"team": "atlas"}`, string(body.Metadata))
+		assert.JSONEq(t, `[{"name": "Page on-call", "severity": "critical", "value": 90, "recovery": 85}]`, string(body["thresholds"]))
+		assert.JSONEq(t, `{"team": "atlas"}`, string(body["metadata"]))
+		assert.JSONEq(t, `true`, string(body["createAnnotations"]))
+		assert.JSONEq(t, `{"title": "{{.Name}}", "body": "**{{.Value}}**"}`, string(body["messageTemplate"]))
+		assert.JSONEq(t, `["lbl1"]`, string(body["labelIds"]))
 
 		w.Header().Set("Content-Type", mediaTypeJSON)
 		_, err := fmt.Fprint(w, `{
@@ -356,7 +362,13 @@ func TestMonitorsService_Update(t *testing.T) {
 			"notifyEveryRun": true,
 			"skipResolved": false,
 			"includeChart": true,
+			"createAnnotations": true,
+			"messageTemplate": {"title": "{{.Name}}", "body": "**{{.Value}}**"},
 			"metadata": {"team": "atlas"},
+			"labelIds": ["lbl1"],
+			"labelNames": ["prod"],
+			"sloId": "slo1",
+			"createdByAgent": true,
 			"triggerFromNRuns": 5,
 			"triggerAfterNPositiveResults": 3,
 			"type": "Threshold",
@@ -368,20 +380,23 @@ func TestMonitorsService_Update(t *testing.T) {
 	client := setup(t, "PUT /v2/monitors/testID", hf)
 
 	res, err := client.Monitors.Update(t.Context(), "testID", MonitorUpdateRequest{Monitor{
-		AlertOnNoData: false,
-		APLQuery:      "['dataset'] | summarize count() by bin_auto(_time)",
-		Description:   "test",
-		DisabledUntil: parseTimeOrPanic("2024-05-12T18:43:37Z"),
-		ID:            "testID",
-		Interval:      0,
-		Name:          "newTest",
-		NotifierIDs:   nil,
-		Operator:      Above,
-		Range:         time.Minute,
-		Thresholds:    []MonitorThreshold{{Name: "Page on-call", Severity: MonitorSeverityCritical, Value: 90, Recovery: new(85.0)}},
-		Delay:         time.Second * 10,
-		IncludeChart:  true,
-		Metadata:      map[string]string{"team": "atlas"},
+		AlertOnNoData:     false,
+		APLQuery:          "['dataset'] | summarize count() by bin_auto(_time)",
+		Description:       "test",
+		DisabledUntil:     parseTimeOrPanic("2024-05-12T18:43:37Z"),
+		ID:                "testID",
+		Interval:          0,
+		Name:              "newTest",
+		NotifierIDs:       nil,
+		Operator:          Above,
+		Range:             time.Minute,
+		Thresholds:        []MonitorThreshold{{Name: "Page on-call", Severity: MonitorSeverityCritical, Value: 90, Recovery: new(85.0)}},
+		Delay:             time.Second * 10,
+		IncludeChart:      true,
+		CreateAnnotations: true,
+		MessageTemplate:   &MonitorMessageTemplate{Title: "{{.Name}}", Body: "**{{.Value}}**"},
+		Metadata:          map[string]string{"team": "atlas"},
+		LabelIDs:          []string{"lbl1"},
 	}})
 	require.NoError(t, err)
 
@@ -395,6 +410,8 @@ func TestMonitorsService_Update_LegacyLevel(t *testing.T) {
 		assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
 		assert.JSONEq(t, `5`, string(body["threshold"]))
 		assert.NotContains(t, body, "metadata", "a nil Metadata keeps the stored metadata")
+		assert.NotContains(t, body, "labelIds", "a nil LabelIDs keeps the assigned labels")
+		assert.NotContains(t, body, "messageTemplate")
 		assert.JSONEq(t, `[{"value":1}]`, string(body["thresholds"]))
 
 		// The server takes the new value from threshold, not the echoed level.
@@ -429,9 +446,11 @@ func TestMonitorsService_Update_RemoveLevels(t *testing.T) {
 			Threshold  float64         `json:"threshold"`
 			Thresholds json.RawMessage `json:"thresholds"`
 			Metadata   json.RawMessage `json:"metadata"`
+			LabelIDs   json.RawMessage `json:"labelIds"`
 		}
 		assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
 		assert.Equal(t, float64(7), body.Threshold)
+		assert.JSONEq(t, `[]`, string(body.LabelIDs), "an empty LabelIDs removes the labels")
 		assert.JSONEq(t, `[]`, string(body.Thresholds))
 		assert.JSONEq(t, `{}`, string(body.Metadata), "an empty Metadata removes it")
 
@@ -453,11 +472,95 @@ func TestMonitorsService_Update_RemoveLevels(t *testing.T) {
 		Threshold:  7,
 		Thresholds: []MonitorThreshold{},
 		Metadata:   map[string]string{},
+		LabelIDs:   []string{},
 	}})
 	require.NoError(t, err)
 
 	assert.Equal(t, float64(7), res.Threshold)
 	assert.Equal(t, []MonitorThreshold{{Value: 7}}, res.Thresholds)
+}
+
+func TestMonitorsService_History(t *testing.T) {
+	hf := func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodGet, r.Method)
+		assert.Equal(t, "2024-03-20T15:00:00Z", r.URL.Query().Get("startTime"))
+		assert.Equal(t, "2024-03-20T16:00:00.5Z", r.URL.Query().Get("endTime"))
+		assert.Equal(t, []string{"notification", "run"}, r.URL.Query()["kind"])
+
+		w.Header().Set("Content-Type", mediaTypeJSON)
+		_, err := fmt.Fprint(w, `[
+			{
+				"kind": "run",
+				"name": "High CPU",
+				"checkId": "testID",
+				"timestamp": "2024-03-20T15:30:00Z",
+				"state": "error",
+				"run": {
+					"runId": "run1",
+					"groupValues": "host=a",
+					"matchingValue": 42.5,
+					"queryStartTime": "2024-03-20T15:15:00Z",
+					"queryEndTime": null,
+					"error": "query failed"
+				}
+			},
+			{
+				"kind": "notification",
+				"name": "Triggered: High CPU",
+				"checkId": "testID",
+				"timestamp": "2024-03-20T15:20:00Z",
+				"state": "open"
+			}
+		]`)
+		assert.NoError(t, err)
+	}
+	client := setup(t, "GET /v2/monitors/testID/history", hf)
+
+	start := parseTimeOrPanic("2024-03-20T15:00:00Z")
+	end := parseTimeOrPanic("2024-03-20T16:00:00.5Z")
+	res, err := client.Monitors.History(t.Context(), "testID", start, end, MonitorHistoryKindNotification, MonitorHistoryKindRun)
+	require.NoError(t, err)
+
+	queryStart := parseTimeOrPanic("2024-03-20T15:15:00Z")
+	assert.Equal(t, []*MonitorHistoryItem{
+		{
+			Kind:      MonitorHistoryKindRun,
+			Name:      "High CPU",
+			MonitorID: "testID",
+			Timestamp: parseTimeOrPanic("2024-03-20T15:30:00Z"),
+			State:     "error",
+			Run: &MonitorRun{
+				ID:             "run1",
+				GroupValues:    "host=a",
+				MatchingValue:  42.5,
+				QueryStartTime: &queryStart,
+				Error:          "query failed",
+			},
+		},
+		{
+			Kind:      MonitorHistoryKindNotification,
+			Name:      "Triggered: High CPU",
+			MonitorID: "testID",
+			Timestamp: parseTimeOrPanic("2024-03-20T15:20:00Z"),
+			State:     "open",
+		},
+	}, res)
+}
+
+func TestMonitorsService_History_DefaultKind(t *testing.T) {
+	hf := func(w http.ResponseWriter, r *http.Request) {
+		assert.NotContains(t, r.URL.Query(), "kind", "the server defaults to notifications")
+
+		w.Header().Set("Content-Type", mediaTypeJSON)
+		_, err := fmt.Fprint(w, `[]`)
+		assert.NoError(t, err)
+	}
+	client := setup(t, "GET /v2/monitors/testID/history", hf)
+
+	now := time.Now()
+	res, err := client.Monitors.History(t.Context(), "testID", now.Add(-time.Hour), now)
+	require.NoError(t, err)
+	assert.Empty(t, res)
 }
 
 func TestMonitorsService_Delete(t *testing.T) {

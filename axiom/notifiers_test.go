@@ -1,6 +1,7 @@
 package axiom
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
@@ -202,6 +203,9 @@ func TestNotifiersService_Create_CustomWebhook(t *testing.T) {
 				Headers: map[string]string{
 					"Authorization": "Bearer token",
 				},
+				SecretHeaders: map[string]string{
+					"X-Api-Key": "encrypted:abc",
+				},
 				Body: "{\"key\":\"value\"}",
 			},
 		},
@@ -220,6 +224,9 @@ func TestNotifiersService_Create_CustomWebhook(t *testing.T) {
 					"headers": {
 						"Authorization": "Bearer token"
 					},
+					"secretHeaders": {
+						"X-Api-Key": "encrypted:abc"
+					},
 					"body": "{\"key\":\"value\"}"
 				}
 			}
@@ -236,6 +243,9 @@ func TestNotifiersService_Create_CustomWebhook(t *testing.T) {
 				Headers: map[string]string{
 					"Authorization": "Bearer token",
 				},
+				SecretHeaders: map[string]string{
+					"X-Api-Key": "encrypted:abc",
+				},
 				Body: "{\"key\":\"value\"}",
 			},
 		},
@@ -243,4 +253,30 @@ func TestNotifiersService_Create_CustomWebhook(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, exp, res)
+}
+
+func TestNotifierProperties_MarshalJSON(t *testing.T) {
+	tests := []struct {
+		name  string
+		props NotifierProperties
+		want  string
+	}{
+		{"incidentIo", NotifierProperties{IncidentIO: &IncidentIOConfig{AlertSourceConfigID: "src", Token: "tok"}}, `{"incidentIo":{"alertSourceConfigId":"src","token":"tok"}}`},
+		{"jiraServiceManagement", NotifierProperties{JiraServiceManagement: &JiraServiceManagementConfig{APIKey: "key"}}, `{"jiraServiceManagement":{"apiKey":"key"}}`},
+		{"cursor", NotifierProperties{Cursor: &CursorConfig{WebhookURL: "https://cursor.example", Token: "tok"}}, `{"cursor":{"webhookUrl":"https://cursor.example","token":"tok"}}`},
+		{"claudeCode", NotifierProperties{ClaudeCode: &ClaudeCodeConfig{RoutineID: "trig_1", Token: "tok"}}, `{"claudeCode":{"routineId":"trig_1","token":"tok"}}`},
+		{"chatgptWorkspaceAgent", NotifierProperties{ChatGPTWorkspaceAgent: &ChatGPTWorkspaceAgentConfig{TriggerID: "agtch_1", Token: "tok"}}, `{"chatgptWorkspaceAgent":{"triggerId":"agtch_1","token":"tok"}}`},
+		{"amp", NotifierProperties{Amp: &AmpConfig{WebhookURL: "https://amp.example"}}, `{"amp":{"webhookUrl":"https://amp.example"}}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b, err := json.Marshal(tt.props)
+			require.NoError(t, err)
+			assert.JSONEq(t, tt.want, string(b))
+
+			var got NotifierProperties
+			require.NoError(t, json.Unmarshal([]byte(tt.want), &got))
+			assert.Equal(t, tt.props, got)
+		})
+	}
 }
