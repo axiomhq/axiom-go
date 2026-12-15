@@ -300,3 +300,62 @@ func (s *MonitorsTestSuite) TestMonitorQueryExclusivityValidation() {
 	})
 	s.Require().EqualError(err, "aplQuery and mplQuery are mutually exclusive, provide only one")
 }
+
+func (s *MonitorsTestSuite) TestMessageTemplateAndAnnotations() {
+	template := &axiom.MonitorMessageTemplate{
+		Title: `{{.Name}} is {{.Action}}`,
+		Body:  `Value **{{.Value}}** crossed {{.Threshold}}.`,
+	}
+
+	monitor := *s.monitor
+	monitor.CreateAnnotations = true
+	monitor.MessageTemplate = template
+	updated, err := s.client.Monitors.Update(s.ctx, s.monitor.ID, axiom.MonitorUpdateRequest{Monitor: monitor})
+	if err != nil && strings.Contains(err.Error(), "not enabled") {
+		s.T().Skip("message templates are not enabled for this organization")
+	}
+	s.Require().NoError(err)
+	s.True(updated.CreateAnnotations)
+	s.Equal(template, updated.MessageTemplate)
+
+	// A monitor read back and sent unchanged keeps both.
+	got, err := s.client.Monitors.Get(s.ctx, s.monitor.ID)
+	s.Require().NoError(err)
+	s.True(got.CreateAnnotations)
+	s.Equal(template, got.MessageTemplate)
+	s.NotNil(got.LabelNames, "the server always returns labelNames")
+
+	got.Description = "kept template"
+	updated, err = s.client.Monitors.Update(s.ctx, s.monitor.ID, axiom.MonitorUpdateRequest{Monitor: *got})
+	s.Require().NoError(err)
+	s.Equal(template, updated.MessageTemplate)
+	s.True(updated.CreateAnnotations)
+
+	// Leaving them out removes them.
+	updated.MessageTemplate = nil
+	updated.CreateAnnotations = false
+	updated, err = s.client.Monitors.Update(s.ctx, s.monitor.ID, axiom.MonitorUpdateRequest{Monitor: *updated})
+	s.Require().NoError(err)
+	s.Nil(updated.MessageTemplate)
+	s.False(updated.CreateAnnotations)
+
+	s.monitor = updated
+}
+
+func (s *MonitorsTestSuite) TestHistory() {
+	end := time.Now()
+	start := end.Add(-time.Hour)
+
+	items, err := s.client.Monitors.History(s.ctx, s.monitor.ID, start, end, axiom.MonitorHistoryKindNotification, axiom.MonitorHistoryKindRun)
+	s.Require().NoError(err)
+	for _, item := range items {
+		s.Equal(s.monitor.ID, item.MonitorID)
+		if item.Kind == axiom.MonitorHistoryKindRun {
+			s.Require().NotNil(item.Run)
+			s.NotEmpty(item.Run.ID)
+		}
+	}
+
+	_, err = s.client.Monitors.History(s.ctx, s.monitor.ID, end, start)
+	s.Error(err, "an end before the start is rejected")
+}

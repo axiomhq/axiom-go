@@ -233,6 +233,14 @@ type Monitor struct {
 	// IncludeChart indicates whether to include a query chart in triggered
 	// notifications. This only has an effect on threshold monitors.
 	IncludeChart bool `json:"includeChart,omitempty"`
+	// CreateAnnotations indicates whether to create an annotation on the
+	// monitor's datasets when it triggers and resolves. Annotations are only
+	// created when they are enabled for the organization.
+	CreateAnnotations bool `json:"createAnnotations,omitempty"`
+	// MessageTemplate replaces the title and body of the monitor's
+	// notifications. A nil MessageTemplate is not sent, so an update removes
+	// the stored template; send it back to keep it.
+	MessageTemplate *MonitorMessageTemplate `json:"messageTemplate,omitempty"`
 	// Metadata holds static key-value pairs that notifications carry, such as
 	// team or severity. Custom webhook and message templates read them with
 	// {{index .Metadata "team"}}, and incident.io alerts include them. At most
@@ -270,6 +278,90 @@ type Monitor struct {
 	// exceed LookbackDays, and 0 disables the backfill. New values monitors
 	// only.
 	BackfillDays int64 `json:"backfillDays,omitempty"`
+	// LabelIDs are the IDs of the labels assigned to the monitor. A nil
+	// LabelIDs is not sent, so an update keeps the assigned labels. A non-nil
+	// empty LabelIDs, such as []string{}, removes them.
+	LabelIDs []string `json:"labelIds,omitzero"`
+	// LabelNames are the names of the labels assigned to the monitor.
+	// Read-only.
+	LabelNames []string `json:"labelNames,omitempty"`
+	// SLOID is the ID of the SLO that owns the monitor as one of its alerts.
+	// The SLO manages the monitor, so it cannot be updated or deleted
+	// directly. Read-only.
+	SLOID string `json:"sloId,omitempty"`
+	// CreatedByAgent reports whether the Axiom MCP server created the monitor.
+	// Read-only.
+	CreatedByAgent bool `json:"createdByAgent,omitempty"`
+}
+
+// MonitorMessageTemplate holds Go templates that replace the title and body
+// of a monitor's Slack, Microsoft Teams, Discord, email, incident.io,
+// PagerDuty, Opsgenie and Jira Service Management notifications. An empty
+// field keeps the default. Setting a template must be enabled for the
+// organization; an update that sends the stored template back unchanged needs
+// no flag.
+type MonitorMessageTemplate struct {
+	// Title is the template of the message title, as plain text.
+	Title string `json:"title,omitempty"`
+	// Body is the template of the message body, as Markdown.
+	Body string `json:"body,omitempty"`
+}
+
+// MonitorHistoryKind is the kind of a [MonitorHistoryItem].
+type MonitorHistoryKind string
+
+// All available [MonitorHistoryKind]s.
+const (
+	// MonitorHistoryKindNotification is a notification sent for the monitor.
+	MonitorHistoryKindNotification MonitorHistoryKind = "notification"
+	// MonitorHistoryKindRun is the result of one run of the monitor.
+	MonitorHistoryKindRun MonitorHistoryKind = "run"
+)
+
+// MonitorHistoryItem is a notification sent for a monitor, or the result of
+// one of its runs.
+type MonitorHistoryItem struct {
+	// Kind of the item.
+	Kind MonitorHistoryKind `json:"kind"`
+	// Name is the title of a notification, or the monitor name for a run.
+	Name string `json:"name"`
+	// MonitorID is the ID of the monitor.
+	MonitorID string `json:"checkId"`
+	// Timestamp is the time the notification was recorded, or the time of the
+	// run.
+	Timestamp time.Time `json:"timestamp"`
+	// State is "open" or "closed" for a notification. For a run, it is the
+	// alert state after the run, or "error" if the run failed.
+	State string `json:"state"`
+	// Run holds the details of a run. Only set for items of
+	// [MonitorHistoryKindRun].
+	Run *MonitorRun `json:"run,omitempty"`
+}
+
+// MonitorRun holds the details of one run of a monitor.
+type MonitorRun struct {
+	// ID of the run. A monitor that groups its results returns one item per
+	// group, and the items of one run share this ID.
+	ID string `json:"runId"`
+	// GroupValues are the values of the fields the monitor groups by, for the
+	// group of this item.
+	GroupValues string `json:"groupValues,omitempty"`
+	// MatchingValue is the value the run compared against the monitor's
+	// condition.
+	MatchingValue float64 `json:"matchingValue"`
+	// QueryStartTime is the start of the time range the run queried, if
+	// recorded.
+	QueryStartTime *time.Time `json:"queryStartTime,omitempty"`
+	// QueryEndTime is the end of the time range the run queried, if recorded.
+	QueryEndTime *time.Time `json:"queryEndTime,omitempty"`
+	// Error of the run, if it failed.
+	Error string `json:"error,omitempty"`
+}
+
+type monitorHistoryOptions struct {
+	StartTime time.Time            `url:"startTime" layout:"2006-01-02T15:04:05.999999999Z07:00"`
+	EndTime   time.Time            `url:"endTime" layout:"2006-01-02T15:04:05.999999999Z07:00"`
+	Kinds     []MonitorHistoryKind `url:"kind,omitempty"`
 }
 
 // MarshalJSON implements [json.Marshaler]. It is in place to marshal the
@@ -413,6 +505,39 @@ func (s *MonitorsService) Update(ctx context.Context, id string, req MonitorUpda
 	}
 
 	return &res, nil
+}
+
+// History lists the history of the monitor identified by the given id between
+// start and end. Kinds selects what to list and defaults to
+// [MonitorHistoryKindNotification]. Runs, and items of both kinds together,
+// are sorted from newest to oldest.
+func (s *MonitorsService) History(ctx context.Context, id string, start, end time.Time, kinds ...MonitorHistoryKind) ([]*MonitorHistoryItem, error) {
+	ctx, span := s.client.trace(ctx, "Monitors.History", trace.WithAttributes(
+		attribute.String("axiom.monitor_id", id),
+		attribute.String("axiom.param.start_time", start.String()),
+		attribute.String("axiom.param.end_time", end.String()),
+	))
+	defer span.End()
+
+	path, err := url.JoinPath(s.basePath, id, "history")
+	if err != nil {
+		return nil, spanError(span, err)
+	}
+
+	if path, err = AddURLOptions(path, monitorHistoryOptions{
+		StartTime: start,
+		EndTime:   end,
+		Kinds:     kinds,
+	}); err != nil {
+		return nil, spanError(span, err)
+	}
+
+	var res []*MonitorHistoryItem
+	if err := s.client.Call(ctx, http.MethodGet, path, nil, &res); err != nil {
+		return nil, spanError(span, err)
+	}
+
+	return res, nil
 }
 
 // Delete the monitor identified by the given id.
