@@ -287,11 +287,18 @@ func addAttrToEvent(event axiom.Event, attr slog.Attr) {
 	// If we have a group, nest it as an object.
 	v := attr.Value.Resolve()
 	if v.Kind() == slog.KindGroup {
+		// A group with an empty key is inlined into the parent.
+		if attr.Key == "" {
+			for _, attr := range v.Group() {
+				addAttrToEvent(event, attr)
+			}
+			return
+		}
 		group := axiom.Event{}
 		for _, attr := range v.Group() {
 			addAttrToEvent(group, attr)
 		}
-		if len(group) > 0 && attr.Key != "" {
+		if len(group) > 0 {
 			event[attr.Key] = group
 		}
 	} else {
