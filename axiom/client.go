@@ -265,7 +265,8 @@ func (c *Client) Do(req *http.Request, v any) (*Response, error) {
 		resp *Response
 		err  error
 	)
-	if req.GetBody != nil && !c.noRetry {
+	retryable := req.Body == nil || req.Body == http.NoBody || req.GetBody != nil
+	if retryable && !c.noRetry {
 		bck := backoff.NewExponentialBackOff()
 		bck.InitialInterval = time.Millisecond * 200
 		bck.MaxElapsedTime = time.Second * 10
@@ -276,7 +277,7 @@ func (c *Client) Do(req *http.Request, v any) (*Response, error) {
 			// Open the body when an attempt starts. Nothing reads or closes a body
 			// opened after the last attempt, so a goroutine writing to it blocks
 			// forever.
-			if !firstAttempt {
+			if !firstAttempt && req.GetBody != nil {
 				body, bodyErr := req.GetBody()
 				if bodyErr != nil {
 					return backoff.Permanent(bodyErr)
@@ -288,7 +289,9 @@ func (c *Client) Do(req *http.Request, v any) (*Response, error) {
 			//nolint:bodyclose // The response body is closed later down below.
 			httpResp, doErr := c.httpClient.Do(req)
 			if doErr != nil {
-				if req.Context().Err() != nil {
+				// A non-nil response with a non-nil error only occurs when
+				// CheckRedirect fails (e.g. a redirect loop); don't retry it.
+				if httpResp != nil || req.Context().Err() != nil {
 					return backoff.Permanent(doErr)
 				}
 				return doErr

@@ -628,7 +628,9 @@ func TestClient_Do_RateLimit(t *testing.T) {
 }
 
 func TestClient_Do_RedirectLoop(t *testing.T) {
+	var calls int
 	hf := func(w http.ResponseWriter, r *http.Request) {
+		calls++
 		http.Redirect(w, r, "/", http.StatusFound)
 	}
 
@@ -640,6 +642,7 @@ func TestClient_Do_RedirectLoop(t *testing.T) {
 	_, err = client.Do(req, nil)
 	_, ok := errors.AsType[*url.Error](err)
 	assert.True(t, ok)
+	assert.Equal(t, 10, calls)
 }
 
 func TestClient_Do_ValidOnlyAPITokenPaths(t *testing.T) {
@@ -800,6 +803,64 @@ func TestClient_Do_Backoff_NoRetryOn400(t *testing.T) {
 
 	assert.Equal(t, 1, currentCalls)
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}
+
+func TestClient_Do_Backoff_NoBody(t *testing.T) {
+	tests := []struct {
+		name string
+		body any
+	}{
+		{name: "nil body", body: nil},
+		{name: "http.NoBody", body: http.NoBody},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var calls int
+			hf := func(w http.ResponseWriter, _ *http.Request) {
+				calls++
+				if calls == 1 {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				w.WriteHeader(http.StatusOK)
+			}
+
+			client := setup(t, "GET /", hf)
+
+			req, err := client.NewRequest(t.Context(), http.MethodGet, "/", tt.body)
+			require.NoError(t, err)
+			require.Nil(t, req.GetBody)
+
+			resp, err := client.Do(req, nil)
+			require.NoError(t, err)
+
+			assert.Equal(t, http.StatusOK, resp.StatusCode)
+			assert.Equal(t, 2, calls)
+		})
+	}
+}
+
+func TestClient_Do_Backoff_NoRetryForNonReplayableStream(t *testing.T) {
+	var calls int
+	hf := func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}
+
+	client := setup(t, "POST /", hf)
+
+	r := io.TeeReader(strings.NewReader(`{"foo":"bar"}`), io.Discard)
+	req, err := client.NewRequest(t.Context(), http.MethodPost, "/", r)
+	require.NoError(t, err)
+	require.NotNil(t, req.Body)
+	require.Nil(t, req.GetBody)
+
+	resp, err := client.Do(req, nil)
+	require.Error(t, err)
+	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+	assert.Equal(t, 1, calls)
 }
 
 // setup sets up a test HTTP server along with a client that is configured to
