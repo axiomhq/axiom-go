@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -47,6 +48,13 @@ const (
 	mediaTypeMetricsInfoV2 = "application/vnd.metrics-info.v2+json"
 
 	otelTracerName = "github.com/axiomhq/axiom-go/axiom"
+)
+
+var (
+	errRetryableStatus = errors.New("retryable server status")
+
+	retryInitialInterval = time.Millisecond * 200
+	retryMaxElapsedTime  = time.Second * 10
 )
 
 // service is the base service used by all Axiom API services.
@@ -268,12 +276,21 @@ func (c *Client) Do(req *http.Request, v any) (*Response, error) {
 	retryable := req.Body == nil || req.Body == http.NoBody || req.GetBody != nil
 	if retryable && !c.noRetry {
 		bck := backoff.NewExponentialBackOff()
-		bck.InitialInterval = time.Millisecond * 200
-		bck.MaxElapsedTime = time.Second * 10
+		bck.InitialInterval = retryInitialInterval
+		bck.MaxElapsedTime = retryMaxElapsedTime
 		bck.Multiplier = 2.0
 
 		firstAttempt := true
 		err = backoff.Retry(func() error {
+			// Discard any previous 5xx response body before retrying so the
+			// connection can be reused, while keeping the final response body
+			// intact for HTTPError decoding if retries are exhausted.
+			if resp != nil {
+				_, _ = io.Copy(io.Discard, resp.Body)
+				_ = resp.Body.Close()
+				resp = nil
+			}
+
 			// Open the body when an attempt starts. Nothing reads or closes a body
 			// opened after the last attempt, so a goroutine writing to it blocks
 			// forever.
@@ -301,14 +318,14 @@ func (c *Client) Do(req *http.Request, v any) (*Response, error) {
 			// We should only retry in the case the status code is >= 500,
 			// anything below isn't worth retrying.
 			if code := resp.StatusCode; code >= 500 {
-				_, _ = io.Copy(io.Discard, resp.Body)
-				_ = resp.Body.Close()
-
-				return fmt.Errorf("got status code %d", code)
+				return fmt.Errorf("%w: %d", errRetryableStatus, code)
 			}
 
 			return nil
 		}, backoff.WithContext(bck, req.Context()))
+		if errors.Is(err, errRetryableStatus) {
+			err = nil
+		}
 	} else {
 		var httpResp *http.Response
 		//nolint:bodyclose // The response body is closed later down below.

@@ -841,6 +841,44 @@ func TestClient_Do_Backoff_NoBody(t *testing.T) {
 	}
 }
 
+func TestClient_Do_Backoff_NoBody_ExhaustedReturnsHTTPError(t *testing.T) {
+	origInitial := retryInitialInterval
+	origMaxElapsed := retryMaxElapsedTime
+	retryInitialInterval = time.Millisecond
+	retryMaxElapsedTime = time.Millisecond * 25
+	t.Cleanup(func() {
+		retryInitialInterval = origInitial
+		retryMaxElapsedTime = origMaxElapsed
+	})
+
+	var calls int
+	hf := func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.Header().Set(headerContentType, mediaTypeJSON)
+		w.Header().Set(headerTraceID, "trace-503")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = fmt.Fprint(w, `{"message":"backend overloaded"}`)
+	}
+
+	client := setup(t, "GET /", hf)
+
+	req, err := client.NewRequest(t.Context(), http.MethodGet, "/", nil)
+	require.NoError(t, err)
+
+	resp, err := client.Do(req, nil)
+	require.Error(t, err)
+	require.NotNil(t, resp)
+
+	assert.Greater(t, calls, 1)
+	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+
+	var httpErr HTTPError
+	require.ErrorAs(t, err, &httpErr)
+	assert.Equal(t, http.StatusServiceUnavailable, httpErr.Status)
+	assert.Equal(t, "backend overloaded", httpErr.Message)
+	assert.Equal(t, "trace-503", httpErr.TraceID)
+}
+
 func TestClient_Do_Backoff_NoRetryForNonReplayableStream(t *testing.T) {
 	var calls int
 	hf := func(w http.ResponseWriter, r *http.Request) {
