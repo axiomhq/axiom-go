@@ -17,7 +17,7 @@ check the
 To quickstart, export the environment variables below.
 
 > [!NOTE]
-> If you have the [Axiom CLI](github.com/axiomhq/cli) installed and are logged
+> If you have the [Axiom CLI](https://github.com/axiomhq/cli) installed and are logged
 > in, you can easily export most of the required environment variables:
 >
 > ```shell
@@ -32,7 +32,7 @@ To quickstart, export the environment variables below.
 - `AXIOM_ORG_ID`: Organization identifier of the organization to (when using a
   personal token).
 - `AXIOM_DATASET`: Dataset to use. Must exist prior to using it. You can use
-  [Axiom CLI](github.com/axiomhq/cli) to create a dataset:
+  [Axiom CLI](https://github.com/axiomhq/cli) to create a dataset:
   `axiom dataset create`.
 
 
